@@ -1,0 +1,5 @@
+bindsym $mod+w exec firefox-developer-edition
+bindsym $mod+c exec google-chrome-stable --app=https://calendar.google.com --class=calendar-app
+bindsym $mod+Shift+Return exec --no-startup-id "i3-msg '[class=scratchpad_term] scratchpad show' || wezterm --config 'enable_tab_bar=false' start --class=scratchpad_term"
+for_window [class="scratchpad_term"] floating enable, resize set 1200 800, move position center, move scratchpad, scratchpad show
+for_window [class="calendar-app"] floating enable, resize set 1400 900, move position center

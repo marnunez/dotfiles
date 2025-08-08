@@ -1,0 +1,118 @@
+#!/bin/bash
+
+# Screenshot Toolkit - Unified screenshot and OCR script
+# Usage: screenshot-toolkit [--window] [--ocr] [--save]
+#   --window : Capture current window (default: interactive selection)
+#   --ocr    : Extract text with Claude OCR
+#   --save   : Save to file (default: clipboard)
+
+# Source NVM to get proper PATH for claude command
+source "$HOME/.nvm/nvm.sh" 2>/dev/null
+
+# Parse parameters
+WINDOW_MODE=false
+OCR_MODE=false
+SAVE_MODE=false
+
+for arg in "$@"; do
+    case $arg in
+        --window)
+            WINDOW_MODE=true
+            ;;
+        --ocr)
+            OCR_MODE=true
+            ;;
+        --save)
+            SAVE_MODE=true
+            ;;
+        *)
+            echo "Usage: screenshot-toolkit [--window] [--ocr] [--save]"
+            exit 1
+            ;;
+    esac
+done
+
+# Helper function to get current window region
+get_window_region() {
+    local WINDOW_ID=$(xdotool getwindowfocus)
+    
+    if [[ -z "$WINDOW_ID" || "$WINDOW_ID" == "0" ]]; then
+        notify-send "Window Capture Failed" "Could not get focused window"
+        exit 1
+    fi
+    
+    local GEOMETRY=$(xdotool getwindowgeometry --shell "$WINDOW_ID")
+    eval "$GEOMETRY"
+    
+    echo "${WIDTH}x${HEIGHT}+${X}+${Y}"
+}
+
+# If OCR mode is enabled
+if [[ "$OCR_MODE" == true ]]; then
+    # Setup for OCR
+    OCR_DIR="$HOME/.cache/flameshot-ocr"
+    mkdir -p "$OCR_DIR"
+    TEMP_FILE="$OCR_DIR/screenshot_$(date +%s).png"
+    
+    # Capture screenshot
+    if [[ "$WINDOW_MODE" == true ]]; then
+        # Current window OCR
+        REGION=$(get_window_region)
+        flameshot full --region "$REGION" --raw > "$TEMP_FILE"
+    else
+        # Interactive selection OCR
+        flameshot gui --raw > "$TEMP_FILE"
+    fi
+    
+    # Check if screenshot was taken
+    if [[ ! -s "$TEMP_FILE" ]]; then
+        notify-send "OCR Failed" "Screenshot cancelled or failed"
+        rm -f "$TEMP_FILE"
+        exit 1
+    fi
+    
+    chmod 644 "$TEMP_FILE"
+    notify-send "Starting OCR" "Processing image with Claude..."
+    
+    # Extract text with Claude
+    EXTRACTED_TEXT=$(claude --print "Extract all text from the image at this path: $TEMP_FILE. Return ONLY the raw text content with no explanations, formatting, or additional words." 2>&1)
+    
+    if [[ -z "$EXTRACTED_TEXT" ]]; then
+        notify-send "OCR Failed" "Could not extract text from screenshot"
+        rm -f "$TEMP_FILE"
+        exit 1
+    fi
+    
+    # Copy to clipboard
+    echo "$EXTRACTED_TEXT" | xclip -selection clipboard
+    notify-send "OCR Complete" "Text extracted and copied to clipboard"
+    rm -f "$TEMP_FILE"
+
+else
+    # Regular screenshot mode
+    if [[ "$SAVE_MODE" == true ]]; then
+        # Save to file
+        mkdir -p "$HOME/Pictures/Screenshots"
+        if [[ "$WINDOW_MODE" == true ]]; then
+            # Current window to file
+            REGION=$(get_window_region)
+            flameshot full --region "$REGION" -p "$HOME/Pictures/Screenshots"
+            notify-send "Window Captured" "Current window saved to Screenshots folder"
+        else
+            # Full screen to file
+            flameshot full -p "$HOME/Pictures/Screenshots"
+            notify-send "Screenshot Saved" "Full screen saved to Screenshots folder"
+        fi
+    else
+        # Copy to clipboard
+        if [[ "$WINDOW_MODE" == true ]]; then
+            # Current window to clipboard
+            REGION=$(get_window_region)
+            flameshot full --region "$REGION" -c
+            notify-send "Window Captured" "Current window copied to clipboard"
+        else
+            # Interactive selection to clipboard
+            flameshot gui
+        fi
+    fi
+fi

@@ -1,0 +1,303 @@
+# ===============================================================================
+# i3 Window Manager Configuration
+# ===============================================================================
+# Custom configuration for i3 tiling window manager
+# Includes external program bindings from ./programs file
+#
+# Please see https://i3wm.org/docs/userguide.html for a complete reference!
+# ===============================================================================
+
+include programs
+
+# ===============================================================================
+# VARIABLES AND BASIC SETTINGS
+# ===============================================================================
+
+# Modifier key (Super/Windows key)
+set $mod Mod4
+
+# Font for window titles and bar
+font pango:"JetBrainsMono Nerd Font" 12
+
+# ===============================================================================
+# AUTOSTART PROGRAMS
+# ===============================================================================
+
+# System services
+exec --no-startup-id xsettingsd &
+# Compositor for transparency/effects
+exec --no-startup-id picom -b
+# GNOME settings daemon
+exec --no-startup-id /usr/lib/gsd-xsettings
+# Notification daemon
+exec --no-startup-id dunst &
+# Bluetooth system tray
+exec --no-startup-id blueman-applet &
+# NetworkManager system tray
+exec --no-startup-id nm-applet
+# Screen lock
+exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock --nofork
+
+# Display and input configuration
+exec --no-startup-id nvidia-settings --assign CurrentMetaMode="HDMI-0: 2560x1440_144 +0+0 { ForceFullCompositionPipeline = On }"
+# Latin American keyboard layout
+exec setxbmap latam
+
+# User applications
+# Music player (workspace 10)
+exec --no-startup-id spotify
+# Discord (start minimized)
+exec --no-startup-id discord --start-minimized
+# Prevent screen timeout during media
+exec --no-startup-id caffeine start
+# Set random wallpaper on startup
+exec --no-startup-id set-wallpaper
+# Speech recognition application
+exec --no-startup-id whisper-to-me
+# XDG autostart
+exec --no-startup-id dex --autostart --environment i3
+
+# ===============================================================================
+# WINDOW BEHAVIOR AND LAYOUT
+# ===============================================================================
+
+# Automatic split alternation (custom feature)
+# Start in opposite orientation from monitor
+default_orientation vertical
+# Toggle split at each new window
+for_window [class=".*"] split toggle
+# Kill command resets the split
+bindsym $mod+shift+q split toggle kill
+# Fix split orientation if messed up
+bindsym $mod+e layout toggle split
+
+# Window appearance
+smart_borders on
+for_window [class="^.*"] border pixel 5
+client.focused          #4C7899 #285577 #ffffff #2e9ef4 #285577
+
+# Gaps configuration
+smart_gaps inverse_outer
+gaps inner 10
+gaps outer 10
+
+# ===============================================================================
+# AUDIO CONTROLS
+# ===============================================================================
+
+# Volume controls (PulseAudio)
+set $refresh_i3status killall -SIGUSR1 i3status
+bindsym XF86AudioRaiseVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ +10% && $refresh_i3status
+bindsym XF86AudioLowerVolume exec --no-startup-id pactl set-sink-volume @DEFAULT_SINK@ -10% && $refresh_i3status
+bindsym XF86AudioMute exec --no-startup-id pactl set-sink-mute @DEFAULT_SINK@ toggle && $refresh_i3status
+bindsym XF86AudioMicMute exec --no-startup-id pactl set-source-mute @DEFAULT_SOURCE@ toggle && $refresh_i3status
+
+# Media player controls
+bindsym XF86AudioPlay exec --no-startup-id playerctl play-pause
+bindsym XF86AudioPause exec --no-startup-id playerctl play-pause
+bindsym XF86AudioNext exec --no-startup-id playerctl next
+bindsym XF86AudioPrev exec --no-startup-id playerctl previous
+
+# ===============================================================================
+# BASIC KEYBINDINGS
+# ===============================================================================
+
+# Mouse drag modifier
+floating_modifier $mod
+
+# Basic application launchers
+# Terminal
+bindsym $mod+Return exec wezterm
+# Application launcher
+bindsym $mod+d exec "rofi -modi drun,run -show drun"
+# Kill focused window
+bindsym $mod+q kill
+
+# ===============================================================================
+# SCREENSHOT AND OCR SYSTEM
+# ===============================================================================
+# Unified screenshot toolkit with OCR capabilities
+# Plain Print: Interactive selection (clipboard)
+# +mod: OCR text extraction
+# +Shift: Current window capture
+# +Ctrl: Save to file
+# Combinations work as expected (e.g., mod+shift = window OCR)
+
+bindsym Print exec --no-startup-id screenshot-toolkit
+bindsym $mod+Print exec --no-startup-id screenshot-toolkit --ocr
+bindsym $mod+Shift+Print exec --no-startup-id screenshot-toolkit --window --ocr
+bindsym Shift+Print exec --no-startup-id screenshot-toolkit --window
+bindsym Shift+Ctrl+Print exec --no-startup-id screenshot-toolkit --window --save
+bindsym Ctrl+Print exec --no-startup-id screenshot-toolkit --save
+
+# ===============================================================================
+# WALLPAPER MANAGEMENT
+# ===============================================================================
+
+# Random wallpaper
+bindsym $mod+b exec --no-startup-id set-wallpaper --random
+# Previous wallpaper
+bindsym $mod+Shift+b exec --no-startup-id set-wallpaper --previous
+# Next wallpaper
+bindsym $mod+Ctrl+b exec --no-startup-id set-wallpaper --next
+
+# ===============================================================================
+# WINDOW NAVIGATION
+# ===============================================================================
+
+# Focus movement (vim-style)
+bindsym $mod+h focus left
+bindsym $mod+j focus down
+bindsym $mod+k focus up
+bindsym $mod+l focus right
+
+# Focus movement (arrow keys)
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+
+# Window movement (vim-style)
+bindsym $mod+Shift+h move left
+bindsym $mod+Shift+j move down
+bindsym $mod+Shift+k move up
+bindsym $mod+Shift+l move right
+
+# Window movement (arrow keys)
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+# ===============================================================================
+# WINDOW LAYOUTS
+# ===============================================================================
+
+# Fullscreen
+bindsym $mod+f fullscreen toggle
+# Stacked layout
+bindsym $mod+Shift+s layout stacking
+# Tabbed layout
+bindsym $mod+Shift+w layout tabbed
+# Toggle split layout
+bindsym $mod+Shift+e layout toggle split
+
+# Floating windows
+# Toggle floating/tiling
+bindsym $mod+Shift+space floating toggle
+# Focus floating/tiling
+bindsym $mod+space focus mode_toggle
+
+# Container focus
+# Focus parent container
+bindsym $mod+v focus parent
+
+# ===============================================================================
+# WORKSPACES
+# ===============================================================================
+
+# Workspace definitions
+set $ws1 "1"
+set $ws2 "2"
+set $ws3 "3"
+set $ws4 "4"
+set $ws5 "5"
+set $ws6 "6"
+set $ws7 "7"
+set $ws8 "8"
+set $ws9 "9"
+# Music workspace with icon
+set $ws10 "♪"
+
+# Workspace switching
+bindsym $mod+1 workspace number $ws1
+bindsym $mod+2 workspace number $ws2
+bindsym $mod+3 workspace number $ws3
+bindsym $mod+4 workspace number $ws4
+bindsym $mod+5 workspace number $ws5
+bindsym $mod+6 workspace number $ws6
+bindsym $mod+7 workspace number $ws7
+bindsym $mod+8 workspace number $ws8
+bindsym $mod+9 workspace number $ws9
+bindsym $mod+0 workspace $ws10
+# Toggle last workspace
+bindsym $mod+Tab workspace back_and_forth
+
+# Move containers to workspaces
+bindsym $mod+Shift+1 move container to workspace number $ws1
+bindsym $mod+Shift+2 move container to workspace number $ws2
+bindsym $mod+Shift+3 move container to workspace number $ws3
+bindsym $mod+Shift+4 move container to workspace number $ws4
+bindsym $mod+Shift+5 move container to workspace number $ws5
+bindsym $mod+Shift+6 move container to workspace number $ws6
+bindsym $mod+Shift+7 move container to workspace number $ws7
+bindsym $mod+Shift+8 move container to workspace number $ws8
+bindsym $mod+Shift+9 move container to workspace number $ws9
+bindsym $mod+Shift+0 move container to workspace number $ws10
+
+# Application workspace assignments
+assign [class="Spotify"] $ws10
+for_window [class="Spotify"] move to workspace $ws10
+
+# ===============================================================================
+# SYSTEM CONTROLS
+# ===============================================================================
+
+# Reload configuration
+bindsym $mod+Shift+c reload
+# Restart i3
+bindsym $mod+Shift+r restart
+bindsym $mod+BackSpace exec "i3-nagbar -t warning -m 'You pressed the exit shortcut. Do you really want to exit i3? This will end your X session.' -B 'Yes, exit i3' 'i3-msg exit'"
+
+# ===============================================================================
+# GAP TOGGLE
+# ===============================================================================
+
+# Toggle gaps on/off (all workspaces)
+bindsym $mod+a gaps inner all toggle 10; gaps outer all toggle 10
+
+# ===============================================================================
+# RESIZE MODE
+# ===============================================================================
+
+mode "resize" {
+    # Resize with vim keys
+    bindsym h resize shrink width 10 px or 10 ppt
+    bindsym j resize shrink height 10 px or 10 ppt
+    bindsym k resize grow height 10 px or 10 ppt
+    bindsym l resize grow width 10 px or 10 ppt
+
+    # Resize with arrow keys
+    bindsym Left resize shrink width 10 px or 10 ppt
+    bindsym Down resize shrink height 10 px or 10 ppt
+    bindsym Up resize grow height 10 px or 10 ppt
+    bindsym Right resize grow width 10 px or 10 ppt
+
+    # Exit resize mode
+    bindsym Return mode "default"
+    bindsym Escape mode "default"
+    bindsym $mod+r mode "default"
+}
+
+bindsym $mod+r mode "resize"
+
+# ===============================================================================
+# STATUS BAR
+# ===============================================================================
+
+bar {
+    status_command i3status-rs
+    position top
+    font pango:"JetBrainsMono Nerd Font" 12
+    
+    # Gruvbox Dark color scheme
+    colors {
+        background #1d2021
+        statusline #ebdbb2
+        separator  #504945
+        focused_workspace  #fabd2f #fabd2f #1d2021
+        active_workspace   #504945 #504945 #ebdbb2
+        inactive_workspace #3c3836 #3c3836 #a89984
+        urgent_workspace   #fb4934 #fb4934 #1d2021
+    }
+}

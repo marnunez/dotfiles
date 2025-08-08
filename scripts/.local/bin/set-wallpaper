@@ -1,0 +1,231 @@
+#!/bin/bash
+
+# Wallpaper manager with memory
+# Usage: set-wallpaper [--random|--previous|--next]
+# --random: Set a new random wallpaper (default)
+# --previous: Go back to the previous wallpaper in history
+# --next: Go forward to the next wallpaper in history
+
+WALLPAPER_DIR="$HOME/Pictures/Wallpapers"
+STATE_FILE="$HOME/.cache/wallpaper-state"
+HISTORY_FILE="$HOME/.cache/wallpaper-history"
+MAX_HISTORY=100
+
+# Helper functions
+add_to_history() {
+    local image="$1"
+    mkdir -p "$(dirname "$HISTORY_FILE")"
+    
+    # Add new image to history
+    echo "$image" >> "$HISTORY_FILE"
+    
+    # Keep only the last MAX_HISTORY entries
+    if [[ -f "$HISTORY_FILE" ]]; then
+        local temp_file="${HISTORY_FILE}.tmp"
+        tail -n "$MAX_HISTORY" "$HISTORY_FILE" > "$temp_file"
+        mv "$temp_file" "$HISTORY_FILE"
+    fi
+}
+
+save_state() {
+    local position="$1"
+    mkdir -p "$(dirname "$STATE_FILE")"
+    echo "POSITION=$position" > "$STATE_FILE"
+}
+
+load_state() {
+    POSITION=0
+    if [[ -f "$STATE_FILE" ]]; then
+        source "$STATE_FILE"
+    fi
+}
+
+get_history() {
+    HISTORY=()
+    if [[ -f "$HISTORY_FILE" ]]; then
+        while IFS= read -r line; do
+            if [[ -n "$line" ]]; then
+                HISTORY+=("$line")
+            fi
+        done < "$HISTORY_FILE"
+    fi
+    # Debug output
+    # echo "History loaded: ${#HISTORY[@]} entries, current position: $POSITION" >&2
+}
+
+get_current_from_history() {
+    if [[ ${#HISTORY[@]} -gt 0 && $POSITION -ge 0 && $POSITION -lt ${#HISTORY[@]} ]]; then
+        echo "${HISTORY[$POSITION]}"
+    fi
+}
+
+set_wallpaper() {
+    local image="$1"
+    feh --bg-fill "$image"
+    echo "Set wallpaper: $(basename "$image")"
+    notify-send -r 73169 "Wallpaper Changed" "$(basename "$image")"
+}
+
+find_horizontal_image() {
+    local images=("$@")
+    local max_attempts=50
+    local attempts=0
+    
+    while [[ $attempts -lt $max_attempts ]]; do
+        local random_index=$((RANDOM % ${#images[@]}))
+        local selected_image="${images[$random_index]}"
+        
+        # Skip if it's the same as current wallpaper
+        local current_wallpaper=$(get_current_from_history)
+        if [[ "$selected_image" == "$current_wallpaper" ]]; then
+            ((attempts++))
+            continue
+        fi
+        
+        # Check if it's horizontal
+        local dimensions=$(identify -ping -format "%w %h" "$selected_image" 2>/dev/null)
+        if [[ $? -eq 0 ]]; then
+            local width=$(echo $dimensions | cut -d' ' -f1)
+            local height=$(echo $dimensions | cut -d' ' -f2)
+            
+            if [[ "$width" -gt "$height" ]]; then
+                echo "$selected_image"
+                return 0
+            fi
+        fi
+        ((attempts++))
+    done
+    return 1
+}
+
+# Parse arguments
+ACTION="random"
+if [[ "$1" == "--previous" ]]; then
+    ACTION="previous"
+elif [[ "$1" == "--next" ]]; then
+    ACTION="next"
+elif [[ "$1" == "--random" || -z "$1" ]]; then
+    ACTION="random"
+else
+    echo "Usage: set-wallpaper [--random|--previous|--next]"
+    exit 1
+fi
+
+if [[ ! -d "$WALLPAPER_DIR" ]]; then
+    echo "Error: Wallpaper directory not found at $WALLPAPER_DIR"
+    exit 1
+fi
+
+# Load current state and history
+load_state
+get_history
+
+# Initialize position if history exists but position is invalid
+if [[ ${#HISTORY[@]} -gt 0 ]]; then
+    if [[ $POSITION -lt 0 || $POSITION -ge ${#HISTORY[@]} ]]; then
+        POSITION=$((${#HISTORY[@]} - 1))
+        save_state "$POSITION"
+    fi
+fi
+
+# Get all image files
+mapfile -d '' images < <(find -L "$WALLPAPER_DIR" -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" -o -iname "*.heif" -o -iname "*.heic" \) -print0)
+
+if [[ ${#images[@]} -eq 0 ]]; then
+    echo "No images found in $WALLPAPER_DIR"
+    exit 1
+fi
+
+if [[ "$ACTION" == "previous" ]]; then
+    # Go back in history
+    if [[ ${#HISTORY[@]} -eq 0 ]]; then
+        echo "No wallpaper history found"
+        notify-send -r 73169 "Wallpaper Manager" "No wallpaper history found"
+        exit 1
+    elif [[ $POSITION -le 0 ]]; then
+        echo "Already at the beginning of history"
+        notify-send -r 73169 "Wallpaper Manager" "Already at the beginning of history"
+        exit 1
+    else
+        ((POSITION--))
+        wallpaper="${HISTORY[$POSITION]}"
+        if [[ -f "$wallpaper" ]]; then
+            set_wallpaper "$wallpaper"
+            save_state "$POSITION"
+        else
+            echo "Previous wallpaper no longer exists: $wallpaper"
+            notify-send -r 73169 "Wallpaper Manager" "Previous wallpaper no longer exists"
+            # Try to find a valid wallpaper going backwards
+            while [[ $POSITION -gt 0 ]]; do
+                ((POSITION--))
+                wallpaper="${HISTORY[$POSITION]}"
+                if [[ -f "$wallpaper" ]]; then
+                    set_wallpaper "$wallpaper"
+                    save_state "$POSITION"
+                    exit 0
+                fi
+            done
+            echo "No valid previous wallpaper found in history"
+            exit 1
+        fi
+    fi
+elif [[ "$ACTION" == "next" ]]; then
+    # Go forward in history
+    if [[ ${#HISTORY[@]} -eq 0 ]]; then
+        echo "No wallpaper history found"
+        notify-send -r 73169 "Wallpaper Manager" "No wallpaper history found"
+        exit 1
+    elif [[ $((POSITION + 1)) -ge ${#HISTORY[@]} ]]; then
+        echo "Already at the end of history"
+        notify-send -r 73169 "Wallpaper Manager" "Already at the end of history"
+        exit 1
+    else
+        ((POSITION++))
+        wallpaper="${HISTORY[$POSITION]}"
+        if [[ -f "$wallpaper" ]]; then
+            set_wallpaper "$wallpaper"
+            save_state "$POSITION"
+        else
+            echo "Next wallpaper no longer exists: $wallpaper"
+            notify-send -r 73169 "Wallpaper Manager" "Next wallpaper no longer exists"
+            # Try to find a valid wallpaper going forwards
+            while [[ $((POSITION + 1)) -lt ${#HISTORY[@]} ]]; do
+                ((POSITION++))
+                wallpaper="${HISTORY[$POSITION]}"
+                if [[ -f "$wallpaper" ]]; then
+                    set_wallpaper "$wallpaper"
+                    save_state "$POSITION"
+                    exit 0
+                fi
+            done
+            echo "No valid next wallpaper found in history"
+            exit 1
+        fi
+    fi
+else
+    # Set random wallpaper
+    new_image=$(find_horizontal_image "${images[@]}")
+    if [[ $? -eq 0 && -n "$new_image" ]]; then
+        set_wallpaper "$new_image"
+        
+        # If we're not at the end of history, truncate history at current position
+        if [[ ${#HISTORY[@]} -gt 0 && $((POSITION + 1)) -lt ${#HISTORY[@]} ]]; then
+            # Save truncated history
+            {
+                for ((i=0; i<=POSITION; i++)); do
+                    echo "${HISTORY[$i]}"
+                done
+            } > "$HISTORY_FILE"
+            get_history  # Reload history
+        fi
+        
+        # Add new wallpaper to history
+        add_to_history "$new_image"
+        get_history  # Reload history to get updated position
+        POSITION=$((${#HISTORY[@]} - 1))
+        save_state "$POSITION"
+    else
+        echo "Could not find a suitable horizontal image"
+        exit 1
+    fi
+fi
